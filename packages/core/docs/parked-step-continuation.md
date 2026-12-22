@@ -1,7 +1,10 @@
 # Parked-step continuation
 
-Status: design note for the maintained fork. Stage 1 (the durable
-`interaction_wait` journal) is merged; this note scopes Stage 2.
+Status: maintained-fork record. Stage 1 (the durable `interaction_wait`
+journal) is merged, and Stage 2 slices 1-3 are implemented in
+`wra-sol/opencode` (#4 restart guard, #5 permission abandon, #6 form
+continuation). Slice 4 remains upstream-dependent. The upstream proposal is
+`anomalyco/opencode#36347`.
 
 ## Problem
 
@@ -104,7 +107,12 @@ Queued prompts stay queued; the session is paused, not failed.
 
 ## Slices
 
-1. Restart guard and interrupted-state read path (no answer acceptance).
-2. Form answer to continuation message.
-3. Permission abandon flow.
-4. Resumable tool protocol (upstream-dependent, not scoped here).
+1. Restart guard and interrupted-state read path (no answer acceptance). **Implemented** in #4.
+2. Form answer to continuation message. **Implemented** in #6.
+3. Permission abandon flow. **Implemented** in #5.
+4. Resumable tool protocol (upstream-dependent, not scoped here). Not started.
+
+Limits of the implementation: the parked Session resumes on its next service
+start, not from a live answer; there is no public journal replay route; and
+consuming the fork in Aboiteau requires packaging and pinning it, followed by
+an image promotion decision that is not authorized.
