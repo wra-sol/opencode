@@ -90,7 +90,7 @@ jobs:
     strategy:
       matrix:
         arch: [x64, arm64]
-    runs-on: ${{ inputs.os == 'linux' && (matrix.arch == 'x64' && 'blacksmith-16vcpu-ubuntu-2404' || 'blacksmith-16vcpu-ubuntu-2404-arm') || (inputs.os == 'macos' && 'blacksmith-6vcpu-macos-26' || 'blacksmith-16vcpu-windows-2025') }}
+    runs-on: ${{ inputs.os == 'linux' && (matrix.arch == 'x64' && 'ubuntu-24.04' || 'ubuntu-24.04-arm') || (inputs.os == 'macos' && 'macos-latest' || 'windows-2025') }}
     timeout-minutes: 120
     outputs:
       digest_x64: ${{ steps.digest.outputs.digest_x64 }}
