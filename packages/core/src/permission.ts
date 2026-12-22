@@ -20,6 +20,7 @@ import { SessionSchema } from "./session/schema.js"
 import { SessionStore } from "./session/store.js"
 import { PermissionPolicy } from "./permission/policy.js"
 import { PermissionSaved } from "./permission/saved.js"
+import { WaitJournal } from "./wait/journal.js"
 import { PluginHooks } from "./plugin/hooks.js"
 
 export * as Policy from "./permission/policy.js"
@@ -199,6 +200,7 @@ const layer = Layer.effect(
     const agents = yield* Agent.Service
     const sessions = yield* SessionStore.Service
     const saved = yield* PermissionSaved.Service
+    const waits = yield* WaitJournal.Service
     const hooks = yield* PluginHooks.Service
     const options = yield* evaluateOptions
     const pending = new Map<ID, Pending>()
@@ -214,7 +216,10 @@ const layer = Layer.effect(
             requestID: item.request.id,
             reply: "reject",
           })
-          .pipe(Effect.ensuring(Deferred.fail(item.deferred, new CancelledError()))),
+          .pipe(
+            Effect.ensuring(Deferred.fail(item.deferred, new CancelledError())),
+            Effect.ensuring(waits.settle(item.request.id, "cancelled")),
+          ),
       )
       pending.clear()
     }).pipe(Effect.uninterruptible)
@@ -339,6 +344,21 @@ const layer = Layer.effect(
           }
           if (pending.has(request.id)) return yield* new AlreadyExistsError({ requestID: request.id })
           pending.set(request.id, item)
+          // Persist before announcing so a crash cannot leave an unrecorded wait.
+          yield* waits.open({
+            id: request.id,
+            kind: "permission",
+            sessionID: request.sessionID,
+            ...(request.source === undefined
+              ? {}
+              : {
+                  source: {
+                    ...("messageID" in request.source ? { messageID: request.source.messageID } : {}),
+                    ...("id" in request.source ? { callID: request.source.id } : {}),
+                  },
+                }),
+            payload: request,
+          })
           yield* bus
             .publish(Permission.Event.Asked, request)
             .pipe(Effect.onError(() => Effect.sync(() => pending.delete(request.id))))
@@ -408,6 +428,7 @@ const layer = Layer.effect(
               input.message ? new CorrectedError({ feedback: input.message }) : new DeclinedError(),
             )
             pending.delete(input.requestID)
+            yield* waits.settle(existing.request.id, "rejected")
             for (const [id, item] of pending) {
               if (item.request.sessionID !== existing.request.sessionID) continue
               if (item.request.source?.messageID !== existing.request.source?.messageID) continue
@@ -422,6 +443,7 @@ const layer = Layer.effect(
                 input.message ? new CorrectedError({ feedback: input.message }) : new DeclinedError(),
               )
               pending.delete(id)
+              yield* waits.settle(item.request.id, "rejected")
             }
             return
           }
@@ -435,6 +457,7 @@ const layer = Layer.effect(
           }
           yield* Deferred.succeed(existing.deferred, undefined)
           pending.delete(input.requestID)
+          yield* waits.settle(existing.request.id, "answered")
           if (input.reply !== "always" || !existing.request.save?.length) return
 
           for (const [id, item] of pending) {
@@ -450,6 +473,7 @@ const layer = Layer.effect(
             })
             yield* Deferred.succeed(item.deferred, undefined)
             pending.delete(id)
+            yield* waits.settle(item.request.id, "answered")
           }
         }),
       ),
@@ -473,6 +497,22 @@ const layer = Layer.effect(
         InteractionSettlement.settle({ sessionID: event.data.sessionID, permission: { forSession, reply } }),
       ),
       Effect.forkScoped({ startImmediately: true }),
+    )
+
+    // A wait left pending by an earlier process is announced terminal, never rehydrated.
+    const interrupted = yield* waits.recover("permission")
+    yield* Effect.forEach(
+      interrupted,
+      (item) => {
+        const decoded = Schema.decodeUnknownOption(Request)(item.payload)
+        if (Option.isNone(decoded)) return Effect.void
+        return bus.publish(Permission.Event.Replied, {
+          sessionID: decoded.value.sessionID,
+          requestID: decoded.value.id,
+          reply: "reject",
+        })
+      },
+      { discard: true },
     )
 
     return Service.of({ ask, assert, assertNotDenied, allows, reply, get, forSession, list, nested, close })
@@ -501,6 +541,7 @@ export const node = makeLocationNode({
     Agent.node,
     SessionStore.node,
     PermissionSaved.node,
+    WaitJournal.node,
     PluginHooks.node,
   ],
 })
