@@ -5,6 +5,7 @@ import { LayerNode } from "@opencode/util/effect/layer-node"
 import { Bus } from "@opencode/core/bus"
 import { Form } from "@opencode/core/form"
 import { WaitJournal } from "@opencode/core/wait/journal"
+import { SessionEvent } from "@opencode/core/session/event"
 import { SessionSchema } from "@opencode/core/session/schema"
 import { testEffect } from "./lib/effect"
 
@@ -41,6 +42,32 @@ describe("Form", () => {
       expect((yield* journal.list({ kind: "form" })).map((item) => [item.id, item.state])).toEqual([
         [created.id, "answered"],
       ])
+    }),
+  )
+
+  it.effect("continues an interrupted form with one validated answer and never replays its tool", () =>
+    Effect.gen(function* () {
+      const service = yield* Form.Service
+      const journal = yield* WaitJournal.Service
+      const bus = yield* Bus.Service
+      const form = { id: formID, sessionID: input.sessionID, title: "Test form", fields: input.fields }
+      yield* journal.open({ id: form.id, kind: "form", sessionID: form.sessionID, payload: form })
+      yield* journal.recover("form")
+      const continued: string[] = []
+      const unsubscribe = yield* bus.listen((event) =>
+        Effect.sync(() => {
+          if (event.type === SessionEvent.Synthetic.type) continued.push(JSON.stringify(event.data))
+        }),
+      )
+      yield* Effect.addFinalizer(() => unsubscribe)
+      const invalid = yield* service.reply({ id: form.id, answer: {} }).pipe(Effect.flip)
+      expect(invalid).toBeInstanceOf(Form.InvalidAnswerError)
+      expect((yield* journal.find(form.id))?.state).toBe("interrupted")
+      yield* service.reply({ id: form.id, answer: { name: "value" } })
+      expect((yield* journal.find(form.id))?.state).toBe("answered")
+      expect(continued).toHaveLength(1)
+      expect(continued[0]).toContain("form-continuation")
+      expect(continued[0]).toContain("value")
     }),
   )
 
