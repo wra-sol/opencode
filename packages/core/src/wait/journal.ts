@@ -1,6 +1,6 @@
 export * as WaitJournal from "./journal.js"
 
-import { and, eq } from "drizzle-orm"
+import { and, eq, inArray } from "drizzle-orm"
 import { Context, Effect, Layer } from "effect"
 import { Database } from "../database/database.js"
 import { makeGlobalNode } from "@opencode/util/effect/app-node"
@@ -49,6 +49,7 @@ export interface Interface {
    * The caller decides how to announce them; nothing is rehydrated or replayed.
    */
   readonly recover: (kind: Kind) => Effect.Effect<Info[]>
+  readonly find: (id: string) => Effect.Effect<Info | undefined>
   readonly list: (input?: ListInput) => Effect.Effect<Info[]>
 }
 
@@ -80,7 +81,7 @@ const layer = Layer.effect(
       yield* db
         .update(WaitTable)
         .set({ state })
-        .where(and(eq(WaitTable.id, id), eq(WaitTable.state, "pending")))
+        .where(and(eq(WaitTable.id, id), inArray(WaitTable.state, ["pending", "interrupted"])))
         .run()
         .pipe(Effect.orDie)
     })
@@ -94,6 +95,11 @@ const layer = Layer.effect(
         .all()
         .pipe(Effect.orDie)
       return rows.map(info)
+    })
+
+    const find = Effect.fn("WaitJournal.find")(function* (id: string) {
+      const row = yield* db.select().from(WaitTable).where(eq(WaitTable.id, id)).get().pipe(Effect.orDie)
+      return row ? info(row) : undefined
     })
 
     const list = Effect.fn("WaitJournal.list")(function* (input?: ListInput) {
@@ -112,7 +118,7 @@ const layer = Layer.effect(
       return rows.map(info)
     })
 
-    return Service.of({ open, settle, recover, list })
+    return Service.of({ open, settle, recover, find, list })
   }),
 )
 

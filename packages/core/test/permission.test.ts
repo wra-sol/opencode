@@ -804,6 +804,27 @@ describe("Permission", () => {
     }),
   )
 
+  it.effect("abandons an interrupted permission after restart but never approves it", () =>
+    Effect.gen(function* () {
+      yield* setup()
+      const service = yield* Permission.Service
+      const journal = yield* WaitJournal.Service
+      const request = {
+        id: Permission.ID.create("per_orphan"),
+        sessionID: Session.ID.make("ses_test"),
+        action: "read",
+        resources: ["src/index.ts"],
+      }
+      yield* journal.open({ id: request.id, kind: "permission", sessionID: request.sessionID, payload: request })
+      yield* journal.recover("permission")
+      const refused = yield* service.reply({ requestID: request.id, reply: "once" }).pipe(Effect.flip)
+      expect(refused).toBeInstanceOf(Permission.NotFoundError)
+      expect((yield* journal.find(request.id))?.state).toBe("interrupted")
+      yield* service.reply({ requestID: request.id, reply: "reject" })
+      expect((yield* journal.find(request.id))?.state).toBe("cancelled")
+    }),
+  )
+
   it.effect("persists an asked permission and settles its durable wait", () =>
     Effect.gen(function* () {
       yield* setup()
