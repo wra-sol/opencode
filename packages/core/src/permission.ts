@@ -415,7 +415,22 @@ const layer = Layer.effect(
       Effect.uninterruptible(
         Effect.gen(function* () {
           const existing = pending.get(input.requestID)
-          if (!existing) return yield* new NotFoundError({ requestID: input.requestID })
+          if (!existing) {
+            // A wait left by a dead process can only be abandoned, never approved.
+            if (input.reply !== "reject") return yield* new NotFoundError({ requestID: input.requestID })
+            const orphan = yield* waits.find(input.requestID)
+            if (orphan?.kind !== "permission" || orphan.state !== "interrupted")
+              return yield* new NotFoundError({ requestID: input.requestID })
+            const decoded = Schema.decodeUnknownOption(Request)(orphan.payload)
+            if (Option.isNone(decoded)) return yield* new NotFoundError({ requestID: input.requestID })
+            yield* bus.publish(Permission.Event.Replied, {
+              sessionID: decoded.value.sessionID,
+              requestID: decoded.value.id,
+              reply: "reject",
+            })
+            yield* waits.settle(input.requestID, "cancelled")
+            return
+          }
           yield* bus.publish(Permission.Event.Replied, {
             sessionID: existing.request.sessionID,
             requestID: existing.request.id,
