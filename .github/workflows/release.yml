@@ -198,7 +198,7 @@ jobs:
   models-catalog:
     needs: [plan, plan-engines, tag]
     if: ${{ !cancelled() && !failure() && needs.plan.result == 'success' && needs.plan.outputs.set_staging != 'true' && needs.plan-engines.result == 'success' && (needs.plan.outputs.channel != 'latest' || needs.tag.result == 'success') }}
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     env: *env
     outputs:
@@ -229,7 +229,7 @@ jobs:
   build-windows-helpers:
     needs: [plan, plan-engines, tag]
     if: ${{ !cancelled() && !failure() && needs.plan.result == 'success' && needs.plan.outputs.set_staging != 'true' && needs.plan-engines.result == 'success' && (needs.plan.outputs.channel != 'latest' || needs.tag.result == 'success') }}
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     env: *env
     outputs:
@@ -253,7 +253,7 @@ jobs:
   build-web:
     needs: [plan, plan-engines, tag]
     if: ${{ !cancelled() && !failure() && needs.plan.result == 'success' && needs.plan.outputs.set_staging != 'true' && needs.plan-engines.result == 'success' && (needs.plan.outputs.channel != 'latest' || needs.tag.result == 'success') }}
-    runs-on: blacksmith-16vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     env: *env
     outputs:
@@ -303,7 +303,7 @@ jobs:
   build-cli:
     needs: [plan, tag, models-catalog, sign-windows-helpers, build-web]
     if: ${{ !cancelled() && !failure() && needs.models-catalog.result == 'success' && needs.sign-windows-helpers.result == 'success' && needs.build-web.result == 'success' && (needs.plan.outputs.channel != 'latest' || needs.tag.result == 'success') }}
-    runs-on: blacksmith-16vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     env: *env
     outputs:
@@ -422,15 +422,15 @@ jobs:
       matrix:
         include:
           - target: linux-arm64
-            host: blacksmith-8vcpu-ubuntu-2404-arm
+            host: ubuntu-24.04-arm
           - target: linux-x64
-            host: blacksmith-4vcpu-ubuntu-2404
+            host: ubuntu-24.04
           - target: darwin-arm64
-            host: blacksmith-6vcpu-macos-26
+            host: macos-latest
           - target: windows-arm64
-            host: blacksmith-4vcpu-windows-2025
+            host: windows-2025
           - target: windows-x64
-            host: blacksmith-4vcpu-windows-2025
+            host: windows-2025
     runs-on: ${{ matrix.host }}
     env: *env
     outputs:
@@ -909,10 +909,10 @@ jobs:
       matrix:
         include:
           - os: macos
-            host: blacksmith-6vcpu-macos-26
+            host: macos-latest
             art: sign-engines-macos-arm64
           - os: windows
-            host: blacksmith-4vcpu-windows-2025
+            host: windows-2025
             art: sign-engines-windows
     runs-on: ${{ matrix.host }}
     timeout-minutes: 30
@@ -937,7 +937,7 @@ jobs:
     strategy:
       matrix:
         arch: [x64, arm64]
-    runs-on: blacksmith-16vcpu-windows-2025
+    runs-on: windows-2025
     timeout-minutes: 45
     env:
       CARGO_INCREMENTAL: "0"
@@ -1031,7 +1031,7 @@ jobs:
           - target: macos-arm64
             os: macos
             arch: arm64
-            host: blacksmith-6vcpu-macos-26
+            host: macos-latest
           - target: macos-x64
             os: macos
             arch: x64
@@ -1039,7 +1039,7 @@ jobs:
           - target: windows-x64
             os: windows
             arch: x64
-            host: blacksmith-4vcpu-windows-2025
+            host: windows-2025
     runs-on: ${{ matrix.host }}
     timeout-minutes: 30
     env:
@@ -1145,7 +1145,7 @@ jobs:
   desktop-deltas:
     needs: [plan, plan-engines, tag, build-desktop-linux, sign-desktop-macos, sign-desktop-windows-app]
     if: ${{ !cancelled() && !failure() && needs.build-desktop-linux.result == 'success' && needs.sign-desktop-macos.result == 'success' && needs.sign-desktop-windows-app.result == 'success' }}
-    runs-on: blacksmith-16vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     env: *env
     outputs:
