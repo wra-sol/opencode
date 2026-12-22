@@ -1,8 +1,8 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "6814a1c8-6a05-4747-aee2-8518bfc79597",
-  "prevIds": ["3fcebf04-5dcd-46fb-806e-30a1ea45c6a4"],
+  "id": "6326079d-dbe9-4e84-b8a9-45738906fd92",
+  "prevIds": ["6814a1c8-6a05-4747-aee2-8518bfc79597"],
   "ddl": [
     {
       "name": "account_state",
@@ -126,6 +126,10 @@
     },
     {
       "name": "space",
+      "entityType": "tables"
+    },
+    {
+      "name": "interaction_wait",
       "entityType": "tables"
     },
     {
@@ -2764,6 +2768,96 @@
       "generated": null,
       "name": "id",
       "entityType": "columns",
+      "table": "interaction_wait"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "kind",
+      "entityType": "columns",
+      "table": "interaction_wait"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "session_id",
+      "entityType": "columns",
+      "table": "interaction_wait"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "source_message_id",
+      "entityType": "columns",
+      "table": "interaction_wait"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "source_call_id",
+      "entityType": "columns",
+      "table": "interaction_wait"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "payload",
+      "entityType": "columns",
+      "table": "interaction_wait"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "state",
+      "entityType": "columns",
+      "table": "interaction_wait"
+    },
+    {
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "time_created",
+      "entityType": "columns",
+      "table": "interaction_wait"
+    },
+    {
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "time_updated",
+      "entityType": "columns",
+      "table": "interaction_wait"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "id",
+      "entityType": "columns",
       "table": "workspace"
     },
     {
@@ -3299,6 +3393,13 @@
       "nameExplicit": false,
       "name": "session_v2_pk",
       "table": "session_v2",
+      "entityType": "pks"
+    },
+    {
+      "columns": ["id"],
+      "nameExplicit": false,
+      "name": "interaction_wait_pk",
+      "table": "interaction_wait",
       "entityType": "pks"
     },
     {
@@ -3955,6 +4056,38 @@
       "name": "space_tombstone_idx",
       "entityType": "indexes",
       "table": "space"
+    },
+    {
+      "columns": [
+        {
+          "value": "session_id",
+          "isExpression": false
+        },
+        {
+          "value": "state",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "name": "interaction_wait_session_state_idx",
+      "entityType": "indexes",
+      "table": "interaction_wait"
+    },
+    {
+      "columns": [
+        {
+          "value": "state",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "name": "interaction_wait_state_idx",
+      "entityType": "indexes",
+      "table": "interaction_wait"
     }
   ],
   "renames": []

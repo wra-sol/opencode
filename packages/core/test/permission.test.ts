@@ -16,6 +16,7 @@ import { Workspace } from "@opencode/core/workspace"
 import { Permission } from "@opencode/core/permission"
 import { PermissionTable } from "@opencode/core/permission/sql"
 import { PermissionSaved } from "@opencode/core/permission/saved"
+import { WaitJournal } from "@opencode/core/wait/journal"
 import { PluginHooks } from "@opencode/core/plugin/hooks"
 import { Project } from "@opencode/core/project"
 import { ProjectTable } from "@opencode/core/project/sql"
@@ -44,6 +45,7 @@ const it = testEffect(
         Bus.node,
         SessionStore.node,
         PermissionSaved.node,
+        WaitJournal.node,
         Agent.node,
         PluginHooks.node,
         Permission.node,
@@ -799,6 +801,22 @@ describe("Permission", () => {
       yield* Fiber.join(fiber)
       expect(yield* service.list()).toEqual([])
       expect(yield* service.get(request.id)).toBeUndefined()
+    }),
+  )
+
+  it.effect("persists an asked permission and settles its durable wait", () =>
+    Effect.gen(function* () {
+      yield* setup()
+      const { service, fiber, request } = yield* waitForRequest()
+      const journal = yield* WaitJournal.Service
+      expect(yield* journal.list({ sessionID: request.sessionID, kind: "permission" })).toMatchObject([
+        { id: request.id, state: "pending" },
+      ])
+      yield* service.reply({ requestID: request.id, reply: "once" })
+      yield* Fiber.join(fiber)
+      expect((yield* journal.list({ kind: "permission" })).map((item) => [item.id, item.state])).toEqual([
+        [request.id, "answered"],
+      ])
     }),
   )
 

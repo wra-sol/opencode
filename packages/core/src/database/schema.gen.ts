@@ -419,6 +419,19 @@ const schema: Omit<DatabaseMigration.Imperative, "id"> = {
         );
       `)
       yield* tx.run(`
+        CREATE TABLE \`interaction_wait\` (
+          \`id\` text PRIMARY KEY,
+          \`kind\` text NOT NULL,
+          \`session_id\` text NOT NULL,
+          \`source_message_id\` text,
+          \`source_call_id\` text,
+          \`payload\` text NOT NULL,
+          \`state\` text NOT NULL,
+          \`time_created\` integer NOT NULL,
+          \`time_updated\` integer NOT NULL
+        );
+      `)
+      yield* tx.run(`
         CREATE TABLE \`workspace\` (
           \`id\` text PRIMARY KEY,
           \`provider\` text NOT NULL,
@@ -503,6 +516,10 @@ const schema: Omit<DatabaseMigration.Imperative, "id"> = {
       yield* tx.run(
         `CREATE INDEX \`space_tombstone_idx\` ON \`space\` (\`space\`,\`revision\`,\`value\`) WHERE "space"."value" is null;`,
       )
+      yield* tx.run(
+        `CREATE INDEX \`interaction_wait_session_state_idx\` ON \`interaction_wait\` (\`session_id\`,\`state\`);`,
+      )
+      yield* tx.run(`CREATE INDEX \`interaction_wait_state_idx\` ON \`interaction_wait\` (\`state\`);`)
     })
   },
 }

@@ -4,10 +4,11 @@ import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
 import { LayerNode } from "@opencode/util/effect/layer-node"
 import { Bus } from "@opencode/core/bus"
 import { Form } from "@opencode/core/form"
+import { WaitJournal } from "@opencode/core/wait/journal"
 import { SessionSchema } from "@opencode/core/session/schema"
 import { testEffect } from "./lib/effect"
 
-const forms = AppNodeBuilder.build(LayerNode.group([Bus.node, Form.node]))
+const forms = AppNodeBuilder.build(LayerNode.group([Bus.node, WaitJournal.node, Form.node]))
 const it = testEffect(forms)
 
 const formID = Form.ID.create("frm_test")
@@ -27,6 +28,19 @@ describe("Form", () => {
       expect(Form.validateAnswer(fields, { uri: "mailto:user@example.com" })).toBeUndefined()
       expect(Form.validateAnswer(fields, { uri: "relative/path" })).toBe("Expected URI for form field: uri")
       expect(Form.validateAnswer(fields, { uri: "://invalid" })).toBe("Expected URI for form field: uri")
+    }),
+  )
+
+  it.effect("persists the form wait and settles it on reply", () =>
+    Effect.gen(function* () {
+      const service = yield* Form.Service
+      const journal = yield* WaitJournal.Service
+      const created = yield* service.create(input)
+      expect(yield* journal.list({ kind: "form" })).toMatchObject([{ id: created.id, state: "pending" }])
+      yield* service.reply({ id: created.id, answer: { name: "value" } })
+      expect((yield* journal.list({ kind: "form" })).map((item) => [item.id, item.state])).toEqual([
+        [created.id, "answered"],
+      ])
     }),
   )
 
