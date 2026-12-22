@@ -6,6 +6,7 @@ import { makeLocationNode } from "@opencode/util/effect/app-node"
 import { Bus } from "./bus.js"
 import { SessionEvent } from "./session/event.js"
 import { InteractionSettlement } from "./session/interaction-settlement.js"
+import { WaitJournal } from "./wait/journal.js"
 
 const RETENTION = Duration.minutes(10)
 
@@ -107,6 +108,7 @@ export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const bus = yield* Bus.Service
+    const waits = yield* WaitJournal.Service
     let closed = false
     const forms = yield* Cache.makeWith<ID, Entry>(
       () => Effect.die(new Error("Form cache must be used via set/getSuccess, never get")),
@@ -144,6 +146,8 @@ export const layer = Layer.effect(
             deferred: yield* Deferred.make<TerminalState>(),
           }
           yield* Cache.set(forms, id, entry)
+          // Persist before announcing so a crash cannot leave an unrecorded wait.
+          yield* waits.open({ id, kind: "form", sessionID: form.sessionID, payload: form })
           yield* bus.publish(Form.Event.Created, { form }).pipe(Effect.onError(() => Cache.invalidate(forms, id)))
           if (closed) yield* cancel(id).pipe(Effect.orDie)
           return form
@@ -194,6 +198,7 @@ export const layer = Layer.effect(
           })
           yield* Cache.set(forms, input.id, { ...entry, state: next })
           yield* Deferred.succeed(entry.deferred, next)
+          yield* waits.settle(input.id, "answered")
         }),
       ),
     )
@@ -210,6 +215,7 @@ export const layer = Layer.effect(
           yield* bus.publish(Form.Event.Cancelled, { id, sessionID: entry.form.sessionID })
           yield* Cache.set(forms, id, { ...entry, state: next })
           yield* Deferred.succeed(entry.deferred, next)
+          yield* waits.settle(id, "cancelled")
         }),
       ),
     )
@@ -235,11 +241,23 @@ export const layer = Layer.effect(
       Effect.forkScoped({ startImmediately: true }),
     )
 
+    // A wait left pending by an earlier process is announced cancelled, never rehydrated.
+    const interrupted = yield* waits.recover("form")
+    yield* Effect.forEach(
+      interrupted,
+      (item) => {
+        const decoded = Schema.decodeUnknownOption(Info)(item.payload)
+        if (Option.isNone(decoded)) return Effect.void
+        return bus.publish(Form.Event.Cancelled, { id: decoded.value.id, sessionID: decoded.value.sessionID })
+      },
+      { discard: true },
+    )
+
     return Service.of({ create, ask, get, list, state, reply, cancel, close })
   }),
 )
 
-export const node = makeLocationNode({ service: Service, layer, deps: [Bus.node] })
+export const node = makeLocationNode({ service: Service, layer, deps: [Bus.node, WaitJournal.node] })
 
 export function validateAnswer(form: ReadonlyArray<Form.Field>, answer: Answer) {
   const fields = new Map(form.map((field) => [field.key, field] as const))
