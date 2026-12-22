@@ -5,6 +5,7 @@ import { Cache, Context, Deferred, Duration, Effect, Exit, Layer, Option, Schema
 import { makeLocationNode } from "@opencode/util/effect/app-node"
 import { Bus } from "./bus.js"
 import { SessionEvent } from "./session/event.js"
+import { SessionSchema } from "./session/schema.js"
 import { InteractionSettlement } from "./session/interaction-settlement.js"
 import { WaitJournal } from "./wait/journal.js"
 
@@ -183,10 +184,32 @@ export const layer = Layer.effect(
       return (yield* requireEntry(id)).state
     })
 
+    const replyOrphan = Effect.fn("Form.replyOrphan")(function* (input: ReplyInput) {
+      const orphan = yield* waits.find(input.id)
+      if (orphan?.kind !== "form" || orphan.state !== "interrupted") return yield* new NotFoundError({ id: input.id })
+      const decoded = Schema.decodeUnknownOption(Info)(orphan.payload)
+      if (Option.isNone(decoded)) return yield* new NotFoundError({ id: input.id })
+      const form = decoded.value
+      const invalid = validateAnswer(form.fields, input.answer)
+      if (invalid) return yield* new InvalidAnswerError({ id: input.id, message: invalid })
+      yield* bus.publish(Form.Event.Replied, { id: input.id, sessionID: form.sessionID, answer: input.answer })
+      // The original tool continuation is gone; the parked Session resumes
+      // with the answer as a new message instead of replaying the tool.
+      yield* bus.publish(SessionEvent.Synthetic, {
+        sessionID: SessionSchema.ID.make(form.sessionID),
+        text: "The user answered the question that was pending before the restart: " + JSON.stringify(input.answer),
+        description: "Continuing with the answer",
+        metadata: { notice: "form-continuation", formID: input.id },
+      })
+      yield* waits.settle(input.id, "answered")
+    })
+
     const reply = Effect.fn("Form.reply")((input: ReplyInput) =>
       Effect.uninterruptible(
         Effect.gen(function* () {
-          const entry = yield* requireEntry(input.id)
+          const live = Option.getOrUndefined(yield* Cache.getSuccess(forms, input.id))
+          if (!live) return yield* replyOrphan(input)
+          const entry = live
           if (entry.state.status !== "pending") return yield* new AlreadySettledError({ id: input.id })
           const invalid = validateAnswer(entry.form.fields, input.answer)
           if (invalid) return yield* new InvalidAnswerError({ id: input.id, message: invalid })
