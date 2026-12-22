@@ -45,6 +45,7 @@ import { SubagentCompletion } from "../subagent-completion.js"
 import { SubagentJob } from "../subagent-job.js"
 import { SessionStopTree } from "../stop-tree.js"
 import { SubagentReport } from "./subagent-report.js"
+import { WaitTable } from "../../wait/sql.js"
 
 const CONTINUE_AFTER_SERVER_RESTART =
   "The server restarted while you were working. Continue from where you left off without repeating completed work."
@@ -157,6 +158,27 @@ export const layer = (options?: Options) =>
       const subagentJoinFor = SubagentReport.subagentJoinEnabledFor(store, instances)
 
       const prepareResume = Effect.fnUntraced(function* (sessionID: SessionSchema.ID) {
+        // A wait left by the dead process is not an answer. Keep the claim and
+        // park the Session until an operator explicitly resolves the wait.
+        const parked = yield* db
+          .select({ id: WaitTable.id })
+          .from(WaitTable)
+          .where(and(eq(WaitTable.session_id, sessionID), inArray(WaitTable.state, ["pending", "interrupted"])))
+          .all()
+          .pipe(Effect.orDie)
+        if (parked.length > 0) {
+          yield* Effect.logInfo("Session parked on unresolved interaction waits", {
+            sessionID,
+            waits: parked.length,
+          })
+          yield* bus.publish(SessionEvent.Synthetic, {
+            sessionID,
+            text: "The server restarted while a permission or question was unresolved. This session stays paused until an operator resolves it.",
+            description: "Paused on an unresolved request",
+            metadata: { notice: "parked-wait" },
+          })
+          return false
+        }
         // Durable before the resume runs, so a crash inside the resumed turn is
         // counted by the next sweep and the budget cannot be dodged.
         const attempts = yield* store.countResume(sessionID)
